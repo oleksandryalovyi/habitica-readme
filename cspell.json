@@ -5,7 +5,7 @@
   // language - current active spelling language
   "language": "en",
   // words - list of words to be always considered correct
-  "words": ["habitica", "oleksandr", "yalovyi"],
+  "words": ["habitica", "oleksandr", "yalovyi", "oleksandryalovyi"],
   "ignorePaths": [
     ".vscode/**",
     "**/dist*/**",

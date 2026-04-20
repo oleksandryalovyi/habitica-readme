@@ -30,10 +30,10 @@ async function fetchHabiticaData() {
   const [dailiesResponse, todosResponse] = await Promise.all([
     fetch("https://habitica.com/api/v3/tasks/user?type=dailys", {
       headers: habiticaHeaders,
-    }).then(r => r.json()),
+    }).then((r) => r.json()),
     fetch("https://habitica.com/api/v3/tasks/user?type=completedTodos", {
       headers: habiticaHeaders,
-    }).then(r => r.json()),
+    }).then((r) => r.json()),
   ]);
 
   return {
@@ -182,8 +182,8 @@ const buildReadme = (prevReadmeContent, newReadmeContent) => {
 
 const commitReadme = async () => {
   // Getting config
-  const committerUsername = "Habitica Bot";
-  const committerEmail = "noreply@habitica.com";
+  const committerUsername = "oleksandryalovyi";
+  const committerEmail = "110346303+oleksandryalovyi@users.noreply.github.com";
   const commitMessage = "chore: update habitica stats in README";
 
   if (!GITHUB_TOKEN) {
