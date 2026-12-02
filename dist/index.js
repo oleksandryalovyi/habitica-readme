@@ -31714,7 +31714,7 @@ function renderContent(stats, avatarSaved) {
       .split(external_path_namespaceObject.sep)
       .join("/");
     parts.push(
-      `<p align="center"><img src="${src}" width="${AVATAR_SIZE}" alt="Habitica avatar" /></p>`,
+      `<p align="left"><img src="${src}" width="${AVATAR_SIZE}" alt="Habitica avatar" /></p>`,
     );
   }
 

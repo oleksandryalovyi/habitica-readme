@@ -59,7 +59,7 @@ README and only changes when your avatar does.
 | `AVATAR_SIZE` | `140` | Avatar width in px |
 | `AVATAR_PATH` | `./habitica-avatar.svg` | Where the generated avatar SVG is saved and committed |
 | `AVATAR_BACKGROUND` | `false` | Draw your equipped background |
-| `AVATAR_PET_MOUNT` | `false` | Draw your current pet and mount |
+| `AVATAR_PET_MOUNT` | `true` | Draw your current pet and mount |
 | `COMMIT_MESSAGE` | `chore: update habitica stats in README` | Commit message |
 | `COMMITTER_NAME` | workflow actor | Commit author name |
 | `COMMITTER_EMAIL` | actor noreply email | Commit author email |

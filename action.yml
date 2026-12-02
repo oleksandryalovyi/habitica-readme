@@ -40,7 +40,7 @@ inputs:
   AVATAR_PET_MOUNT:
     description: "Draw your current pet and mount"
     required: false
-    default: "false"
+    default: "true"
   COMMIT_MESSAGE:
     description: "Commit message"
     required: false
