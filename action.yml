@@ -1,15 +1,58 @@
 name: "Habitica Readme"
 author: Oleksandr Yalovyi
-description: "🚧 Updates README with your Habitica stats"
+description: "Shows your Habitica avatar and task stats in your GitHub profile README"
 
 inputs:
   HABITICA_USER_ID:
     description: "Your Habitica User ID"
     required: true
-
   HABITICA_TOKEN:
     description: "Your Habitica API Token"
     required: true
+  GITHUB_TOKEN:
+    description: "Token used to push the README update"
+    required: false
+    default: ${{ github.token }}
+  README_PATH:
+    description: "Path to the README to update"
+    required: false
+    default: "./README.md"
+  SHOW_STATS:
+    description: "Render completed-task stats"
+    required: false
+    default: "true"
+  SHOW_AVATAR:
+    description: "Render your Habitica avatar (built from sprites, saved as an SVG in the repo)"
+    required: false
+    default: "true"
+  AVATAR_SIZE:
+    description: "Avatar width in pixels"
+    required: false
+    default: "140"
+  AVATAR_PATH:
+    description: "Where to save the generated avatar SVG (relative to the repo root)"
+    required: false
+    default: "./habitica-avatar.svg"
+  AVATAR_BACKGROUND:
+    description: "Draw your equipped Habitica background behind the avatar"
+    required: false
+    default: "false"
+  AVATAR_PET_MOUNT:
+    description: "Draw your current pet and mount"
+    required: false
+    default: "false"
+  COMMIT_MESSAGE:
+    description: "Commit message"
+    required: false
+    default: "chore: update habitica stats in README"
+  COMMITTER_NAME:
+    description: "Commit author name"
+    required: false
+    default: ${{ github.actor }}
+  COMMITTER_EMAIL:
+    description: "Commit author email"
+    required: false
+    default: ${{ github.actor_id }}+${{ github.actor }}@users.noreply.github.com
 
 runs:
   using: "node24"

@@ -31220,7 +31220,7 @@ function exportVariable(name, val) {
  * ```
  */
 function core_setSecret(secret) {
-    issueCommand('add-mask', {}, secret);
+    command_issueCommand('add-mask', {}, secret);
 }
 /**
  * Prepends inputPath to the PATH (for this action and future actions)
@@ -31358,7 +31358,7 @@ function error(message, properties = {}) {
  * @param properties optional properties to add to the annotation.
  */
 function warning(message, properties = {}) {
-    issueCommand('warning', toCommandProperties(properties), message instanceof Error ? message.toString() : message);
+    command_issueCommand('warning', utils_toCommandProperties(properties), message instanceof Error ? message.toString() : message);
 }
 /**
  * Adds a notice issue
@@ -31462,6 +31462,161 @@ function getIDToken(aud) {
 //# sourceMappingURL=core.js.map
 // EXTERNAL MODULE: ./node_modules/humanize-plus/dist/humanize.js
 var humanize = __nccwpck_require__(720);
+;// CONCATENATED MODULE: ./avatar.js
+// Builds a self-contained SVG of a Habitica avatar from the public sprite assets.
+// Layer order mirrors Habitica's own avatar.vue component.
+
+const SPRITES_URL = "https://habitica-assets.s3.amazonaws.com/mobileApp/images";
+
+// Avatar box used by Habitica's website.
+const BOX_WIDTH = 141;
+const BOX_HEIGHT = 147;
+const SPRITE_X = 24; // left margin of the 90x90 character area
+const SPRITE_Y = 24; // top padding (0 when riding a mount)
+
+// Sprites that Habitica's sprites.css shifts by hand.
+const SPRITE_OFFSETS = {
+  weapon_special_0: [-3, -18],
+  head_special_0: [-3, -18],
+  weapon_special_critical: [-12, 12],
+  weapon_special_1: [-12, 0],
+  head_special_1: [0, 3],
+};
+
+const spriteCache = new Map();
+
+async function loadSprite(name) {
+  if (spriteCache.has(name)) return spriteCache.get(name);
+  const promise = (async () => {
+    const res = await fetch(`${SPRITES_URL}/${encodeURIComponent(name)}.png`);
+    // Missing sprites (e.g. "no hair", "no armor") are normal: S3 answers 403/404.
+    if (!res.ok) return null;
+    const buf = Buffer.from(await res.arrayBuffer());
+    // PNG header: width and height are big-endian ints at bytes 16 and 20.
+    if (buf.length < 24 || buf.toString("ascii", 1, 4) !== "PNG") return null;
+    return {
+      name,
+      width: buf.readUInt32BE(16),
+      height: buf.readUInt32BE(20),
+      data: buf.toString("base64"),
+    };
+  })();
+  spriteCache.set(name, promise);
+  return promise;
+}
+
+/**
+ * Returns the ordered list of { name, x, y } layers (bottom first) for a
+ * user object as returned by Habitica's `GET /api/v3/user`.
+ */
+function getLayers(user, { showBackground, showPetMount } = {}) {
+  const { preferences = {}, items = {}, stats = {} } = user;
+  const hair = preferences.hair || {};
+  const buffs = stats.buffs || {};
+  const gearSet = items.gear?.[preferences.costume ? "costume" : "equipped"] || {};
+  const gear = (slot) => gearSet[slot];
+
+  const mount = showPetMount ? items.currentMount : null;
+  const pet = showPetMount ? items.currentPet : null;
+
+  const originX = SPRITE_X;
+  const originY = mount ? 0 : SPRITE_Y;
+  const layers = [];
+  const add = (name, dx = 0, dy = 0) => {
+    if (!name) return;
+    const [ox, oy] = SPRITE_OFFSETS[name] || [0, 0];
+    layers.push({ name, x: originX + dx + ox, y: originY + dy + oy });
+  };
+
+  if (showBackground && preferences.background) {
+    layers.push({ name: `background_${preferences.background}`, x: 0, y: 0 });
+  }
+
+  if (mount) add(`Mount_Body_${mount}`, 0, 18);
+
+  const visualBuffs = {
+    snowball: `avatar_snowball_${stats.class}`,
+    spookySparkles: "ghost",
+    shinySeed: `avatar_floral_${stats.class}`,
+    seafoam: "seafoam_star",
+  };
+  let hasVisualBuff = false;
+  for (const [buff, sprite] of Object.entries(visualBuffs)) {
+    if (buffs[buff]) {
+      hasVisualBuff = true;
+      add(sprite);
+    }
+  }
+
+  // Habitica always draws the hair flower, even under a visual buff.
+  add(`hair_flower_${hair.flower}`);
+
+  if (!hasVisualBuff) {
+    const size = preferences.size || "slim";
+    add(`chair_${preferences.chair}`);
+    add(gear("back"));
+    add(`skin_${preferences.skin}${preferences.sleep ? "_sleep" : ""}`);
+    add(`${size}_shirt_${preferences.shirt}`);
+    add("head_0");
+    add(gear("armor") && `${size}_${gear("armor")}`);
+    for (const slot of ["bangs", "base", "mustache", "beard"]) {
+      add(`hair_${slot}_${hair[slot]}_${hair.color}`);
+    }
+    add(gear("body"));
+    add(gear("eyewear"));
+    add(gear("head"));
+    add(gear("headAccessory"));
+    add(`hair_flower_${hair.flower}`);
+    add(gear("shield"));
+    add(gear("weapon"));
+  }
+
+  if (mount) add(`Mount_Head_${mount}`, 0, 18);
+
+  if (pet) {
+    // Pets sit in the bottom-left corner of the avatar box.
+    layers.push({ name: `Pet-${pet}`, x: 0, y: null });
+  }
+
+  return layers;
+}
+
+/** Renders the avatar as an SVG string. Returns null if nothing could be drawn. */
+async function renderAvatarSvg(user, options = {}) {
+  const layers = getLayers(user, options);
+  const sprites = await Promise.all(layers.map((l) => loadSprite(l.name)));
+
+  const parts = [];
+  let minX = 0;
+  let minY = 0;
+  let maxX = BOX_WIDTH;
+  let maxY = BOX_HEIGHT;
+
+  layers.forEach((layer, i) => {
+    const sprite = sprites[i];
+    if (!sprite) return;
+    const y = layer.y === null ? BOX_HEIGHT - sprite.height : layer.y;
+    minX = Math.min(minX, layer.x);
+    minY = Math.min(minY, y);
+    maxX = Math.max(maxX, layer.x + sprite.width);
+    maxY = Math.max(maxY, y + sprite.height);
+    parts.push(
+      `<image x="${layer.x}" y="${y}" width="${sprite.width}" height="${sprite.height}" href="data:image/png;base64,${sprite.data}"/>`,
+    );
+  });
+
+  if (parts.length === 0) return null;
+
+  const width = maxX - minX;
+  const height = maxY - minY;
+  return [
+    `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="${minX} ${minY} ${width} ${height}" style="image-rendering:pixelated" shape-rendering="crispEdges">`,
+    ...parts,
+    "</svg>",
+    "",
+  ].join("\n");
+}
+
 ;// CONCATENATED MODULE: ./index.js
 
 
@@ -31469,217 +31624,205 @@ var humanize = __nccwpck_require__(720);
 
 
 
-const HABITICA_USER_ID = getInput("HABITICA_USER_ID");
-const HABITICA_TOKEN = getInput("HABITICA_TOKEN");
-const GITHUB_TOKEN = process.env.GITHUB_TOKEN;
+
+
+const HABITICA_USER_ID = getInput("HABITICA_USER_ID", { required: true });
+const HABITICA_TOKEN = getInput("HABITICA_TOKEN", { required: true });
+const GITHUB_TOKEN = getInput("GITHUB_TOKEN") || process.env.GITHUB_TOKEN;
+const README_PATH = getInput("README_PATH") || "./README.md";
+const COMMIT_MESSAGE =
+  getInput("COMMIT_MESSAGE") || "chore: update habitica stats in README";
+const COMMITTER_NAME = getInput("COMMITTER_NAME") || "github-actions[bot]";
+const COMMITTER_EMAIL =
+  getInput("COMMITTER_EMAIL") ||
+  "41898282+github-actions[bot]@users.noreply.github.com";
+const SHOW_STATS = getBooleanInput("SHOW_STATS");
+const SHOW_AVATAR = getBooleanInput("SHOW_AVATAR");
+const AVATAR_SIZE = Number(getInput("AVATAR_SIZE")) || 140;
+const AVATAR_PATH = getInput("AVATAR_PATH") || "./habitica-avatar.svg";
+const AVATAR_BACKGROUND = getBooleanInput("AVATAR_BACKGROUND");
+const AVATAR_PET_MOUNT = getBooleanInput("AVATAR_PET_MOUNT");
+
+core_setSecret(HABITICA_TOKEN);
 
 const habiticaHeaders = {
-  "X-Client": `${HABITICA_USER_ID}-action`,
+  "x-client": `${HABITICA_USER_ID}-habitica-readme`,
   "x-api-key": HABITICA_TOKEN,
   "x-api-user": HABITICA_USER_ID,
 };
 
-async function fetchHabiticaData() {
-  try {
-    await fetch("https://habitica.com/api/v3/tasks/user?type=dailys", {
-      headers: habiticaHeaders,
-    });
-  } catch (err) {
-    console.error(err);
-    error(
-      `Failed to fetch dailies data from Habitica API: ${err.message}`,
+async function habiticaGet(path) {
+  const res = await fetch(`https://habitica.com/api/v3${path}`, {
+    headers: habiticaHeaders,
+  });
+  const body = await res.json().catch(() => ({}));
+  if (!res.ok || !body.success) {
+    throw new Error(
+      `Habitica API ${path} failed: ${res.status} ${body.message || ""}`.trim(),
     );
-    jobFailFlag = true;
   }
-
-  const [dailiesResponse, todosResponse] = await Promise.all([
-    fetch("https://habitica.com/api/v3/tasks/user?type=dailys", {
-      headers: habiticaHeaders,
-    }).then((r) => r.json()),
-    fetch("https://habitica.com/api/v3/tasks/user?type=completedTodos", {
-      headers: habiticaHeaders,
-    }).then((r) => r.json()),
-  ]);
-
-  return {
-    dailies: dailiesResponse.data,
-    todos: todosResponse.data,
-  };
+  return body.data;
 }
 
-async function main() {
-  const { dailies, todos } = await fetchHabiticaData();
-  const stats = calculateStats(dailies, todos);
-  await exec_exec("git", ["pull"]);
-  await updateReadme(stats);
+async function fetchHabiticaData() {
+  const [dailies, todos] = await Promise.all([
+    habiticaGet("/tasks/user?type=dailys"),
+    habiticaGet("/tasks/user?type=completedTodos"),
+  ]);
+  return { dailies, todos };
 }
 
 function calculateStats(dailies, todos) {
-  // Dailies stats
-  const completedDailiesToday = dailies.filter((d) => d.completed).length;
-
   const now = new Date();
-  const weekAgo = new Date();
-  const monthAgo = new Date();
+  const weekAgo = new Date(now);
+  const monthAgo = new Date(now);
   weekAgo.setDate(now.getDate() - 7);
   monthAgo.setDate(now.getDate() - 30);
 
-  const completedDailiesWeek = dailies.reduce((sum, task) => {
-    const count = (task.history || []).filter((entry) => {
-      const date = new Date(entry.date);
-      return date >= weekAgo && entry.value > 0;
-    }).length;
-    return sum + count;
-  }, 0);
+  const countHistory = (since) =>
+    dailies.reduce(
+      (sum, task) =>
+        sum +
+        (task.history || []).filter(
+          (entry) => new Date(entry.date) >= since && entry.value > 0,
+        ).length,
+      0,
+    );
 
-  const monthDailyCompletions = dailies.reduce((sum, task) => {
-    const count = (task.history || []).filter((entry) => {
-      const date = new Date(entry.date);
-      return date >= monthAgo && entry.value > 0;
-    }).length;
-    return sum + count;
-  }, 0);
-
-  // Todos stats
-  const today = new Date().toDateString();
+  const completedDailiesToday = dailies.filter((d) => d.completed).length;
+  const todayStr = now.toDateString();
   const todosToday = todos.filter(
-    (t) => new Date(t.dateCompleted).toDateString() === today,
+    (t) => new Date(t.dateCompleted).toDateString() === todayStr,
   ).length;
-
-  const todosThisWeek = todos.filter((t) => {
-    const date = new Date(t.dateCompleted);
-    return date >= weekAgo;
-  }).length;
-
-  const todosMonth = todos.length;
-
-  console.log({
-    completedDailiesToday,
-    completedDailiesWeek,
-    monthDailyCompletions,
-    todosToday,
-    todosThisWeek,
-    todosMonth,
-  });
+  const todosWeek = todos.filter(
+    (t) => new Date(t.dateCompleted) >= weekAgo,
+  ).length;
 
   return {
     today: completedDailiesToday + todosToday,
-    week: completedDailiesWeek + todosThisWeek,
-    month: monthDailyCompletions + todosMonth,
+    week: countHistory(weekAgo) + todosWeek,
+    // Habitica returns only the most recent completed todos (last 30 days)
+    month: countHistory(monthAgo) + todos.length,
   };
 }
 
-let habiticaStats = [];
-let jobFailFlag = false;
-const README_FILE_PATH = "./README.md";
+function renderContent(stats, avatarSaved) {
+  const parts = [];
 
-async function updateReadme(stats) {
-  const { today, week, month } = stats;
-
-  const todayStats = [`🎯  Completed **${today}** tasks today`];
-  habiticaStats.push(todayStats);
-
-  const weekStats = [`📅  Completed **${week}** tasks this week`];
-  habiticaStats.push(weekStats);
-
-  const monthStats = [
-    `⭐  Completed **${humanize.intComma(month)}** tasks this month`,
-  ];
-  habiticaStats.push(monthStats);
-
-  if (habiticaStats.length == 0) return;
-
-  if (habiticaStats.length > 0) {
-    const readmeData = external_fs_namespaceObject.readFileSync(README_FILE_PATH, "utf8");
-
-    const newReadme = buildReadme(
-      readmeData,
-      habiticaStats.join("           \n"),
+  if (avatarSaved) {
+    const src = external_path_namespaceObject.relative(external_path_namespaceObject.dirname(README_PATH), AVATAR_PATH)
+      .split(external_path_namespaceObject.sep)
+      .join("/");
+    parts.push(
+      `<p align="center"><img src="${src}" width="${AVATAR_SIZE}" alt="Habitica avatar" /></p>`,
     );
-    if (newReadme !== readmeData) {
-      info("Writing to " + README_FILE_PATH);
-      external_fs_namespaceObject.writeFileSync(README_FILE_PATH, newReadme);
-      if (!process.env.TEST_MODE) {
-        commitReadme();
-      }
-    } else {
-      info("No change detected, skipping");
-      process.exit(0);
-    }
-  } else {
-    info("Nothing fetched");
-    process.exit(jobFailFlag ? 1 : 0);
+  }
+
+  if (SHOW_STATS) {
+    parts.push(
+      [
+        `🎯  Completed **${stats.today}** tasks today`,
+        `📅  Completed **${stats.week}** tasks in the last 7 days`,
+        `⭐  Completed **${humanize.intComma(stats.month)}** tasks in the last 30 days`,
+      ].join("  \n"),
+    );
+  }
+
+  return parts.join("\n\n");
+}
+
+function buildReadme(prev, content) {
+  const open = "<!-- HABITICA:START -->";
+  const close = "<!-- HABITICA:END -->";
+  const start = prev.indexOf(open);
+  const end = prev.indexOf(close, start + 1);
+  if (start === -1 || end === -1) {
+    throw new Error(
+      `Cannot find the comment tags in ${README_PATH}:\n${open}\n${close}`,
+    );
+  }
+  return `${prev.slice(0, start + open.length)}\n${content}\n${prev.slice(end)}`;
+}
+
+async function buildAvatar() {
+  const user = await habiticaGet("/user");
+  const svg = await renderAvatarSvg(user, {
+    showBackground: AVATAR_BACKGROUND,
+    showPetMount: AVATAR_PET_MOUNT,
+  });
+  if (!svg) {
+    warning("Could not load any avatar sprites, skipping avatar");
+    return false;
+  }
+  external_fs_namespaceObject.writeFileSync(AVATAR_PATH, svg);
+  return true;
+}
+
+async function commitReadme(files) {
+  if (!GITHUB_TOKEN) {
+    throw new Error("GITHUB_TOKEN is not set");
+  }
+  await exec_exec("git", ["config", "--global", "user.email", COMMITTER_EMAIL]);
+  await exec_exec("git", ["config", "--global", "user.name", COMMITTER_NAME]);
+  await exec_exec("git", ["config", "--global", "credential.helper", "store"]);
+
+  const credentialsFile = `${external_os_namespaceObject.homedir()}/.git-credentials`;
+  external_fs_namespaceObject.writeFileSync(
+    credentialsFile,
+    `https://x-access-token:${GITHUB_TOKEN}@github.com\n`,
+    { mode: 0o600 },
+  );
+  try {
+    await exec_exec("git", ["add", ...files]);
+    await exec_exec("git", ["commit", "-m", COMMIT_MESSAGE]);
+    await exec_exec("git", ["push"]);
+  } finally {
+    external_fs_namespaceObject.unlinkSync(credentialsFile);
   }
 }
 
-const buildReadme = (prevReadmeContent, newReadmeContent) => {
-  const tagToLookFor = "<!-- HABITICA:";
-  const closingTag = "-->";
-  const startOfOpeningTagIndex = prevReadmeContent.indexOf(
-    `${tagToLookFor}START`,
-  );
-  const endOfOpeningTagIndex = prevReadmeContent.indexOf(
-    closingTag,
-    startOfOpeningTagIndex,
-  );
-  const startOfClosingTagIndex = prevReadmeContent.indexOf(
-    `${tagToLookFor}END`,
-    endOfOpeningTagIndex,
-  );
-  if (
-    startOfOpeningTagIndex === -1 ||
-    endOfOpeningTagIndex === -1 ||
-    startOfClosingTagIndex === -1
-  ) {
-    error(
-      `Cannot find the comment tag on the readme:\n<!-- HABITICA:START -->\n<!-- HABITICA:END -->`,
-    );
-    process.exit(1);
-  }
-  return [
-    prevReadmeContent.slice(0, endOfOpeningTagIndex + closingTag.length),
-    "\n",
-    newReadmeContent,
-    "\n",
-    prevReadmeContent.slice(startOfClosingTagIndex),
-  ].join("");
-};
-
-const commitReadme = async () => {
-  // Getting config
-  const committerUsername = "oleksandryalovyi";
-  const committerEmail = "110346303+oleksandryalovyi@users.noreply.github.com";
-  const commitMessage = "chore: update habitica stats in README";
-
-  if (!GITHUB_TOKEN) {
-    error("GITHUB_TOKEN environment variable is not set");
-    process.exit(1);
+async function main() {
+  if (!SHOW_STATS && !SHOW_AVATAR) {
+    info("Both SHOW_STATS and SHOW_AVATAR are false, nothing to do");
+    return;
   }
 
-  // Doing commit and push
-  await exec_exec("git", ["config", "--global", "user.email", committerEmail]);
-  await exec_exec("git", ["config", "--global", "user.name", committerUsername]);
-  await exec_exec("git", ["config", "--global", "credential.helper", "store"]);
+  await exec_exec("git", ["pull"]);
 
-  // Create credentials file for git authentication
-  const homeDir = external_os_namespaceObject.homedir();
-  const credentialsFile = `${homeDir}/.git-credentials`;
-  const credentials = `https://x-access-token:${GITHUB_TOKEN}@github.com\n`;
-  external_fs_namespaceObject.writeFileSync(credentialsFile, credentials, { mode: 0o600 });
+  let stats = null;
+  if (SHOW_STATS) {
+    const { dailies, todos } = await fetchHabiticaData();
+    stats = calculateStats(dailies, todos);
+    info(JSON.stringify(stats));
+  }
 
-  await exec_exec("git", ["add", README_FILE_PATH]);
-  await exec_exec("git", ["commit", "-m", commitMessage]);
-  await exec_exec("git", ["push"]);
-  info("Readme updated successfully.");
+  const avatarSaved = SHOW_AVATAR ? await buildAvatar() : false;
 
-  // Clean up credentials file
-  external_fs_namespaceObject.unlinkSync(credentialsFile);
+  const prev = external_fs_namespaceObject.readFileSync(README_PATH, "utf8");
+  const next = buildReadme(prev, renderContent(stats, avatarSaved));
+  if (next !== prev) {
+    external_fs_namespaceObject.writeFileSync(README_PATH, next);
+    info(`Writing to ${README_PATH}`);
+  }
 
-  // Making job fail if one of the source fails
-  process.exit(jobFailFlag ? 1 : 0);
-};
+  // `git status` covers both the README and a regenerated avatar file.
+  let porcelain = "";
+  const files = [README_PATH, ...(avatarSaved ? [AVATAR_PATH] : [])];
+  await exec_exec("git", ["status", "--porcelain", "--", ...files], {
+    listeners: { stdout: (d) => (porcelain += d.toString()) },
+  });
+  if (!porcelain.trim()) {
+    info("No change detected, skipping");
+    return;
+  }
 
-(async () => {
-  await main();
-})();
+  if (!process.env.TEST_MODE) {
+    await commitReadme(files);
+    info("Readme updated successfully.");
+  }
+}
+
+main().catch((err) => {
+  setFailed(err.message);
+});
 
