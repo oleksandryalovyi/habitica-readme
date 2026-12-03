@@ -64,11 +64,25 @@ README and only changes when your avatar does.
 | `COMMITTER_NAME` | workflow actor | Commit author name |
 | `COMMITTER_EMAIL` | actor noreply email | Commit author email |
 
+## Good to know
+
+- **API usage.** Each run makes 3 requests (`/user`, dailies, completed to-dos), 2 s apart, far below
+  Habitica's limit of 30 requests per minute. Don't schedule it more often than every few hours.
+- **Stats.** Habitica returns only the 30 most recently completed to-dos, so the 7- and 30-day counts
+  can be too low for very busy accounts (the action logs a warning when that may be the case).
+  "Today" follows your Habitica timezone.
+- **Privacy.** Your API token is only used during the run and is never stored; keep it in a secret.
+- **Art.** Avatar sprites come from Habitica's public asset storage and are licensed
+  [CC BY-NC-SA 3.0](https://github.com/HabitRPG/habitica/blob/develop/LICENSE) by HabitRPG, Inc.
+  The generated SVG carries that notice; use it for non-commercial purposes only.
+- This is an unofficial, third-party tool and is not affiliated with Habitica.
+
 ## Development
 
 ```bash
 npm install
-npm run build   # bundles index.js into dist/ — commit dist/ with your changes
+npm test        # unit tests
+npm run build   # bundles src/ into dist/ — commit dist/ with your changes
 ```
 
 Set `TEST_MODE=1` to write the README without committing.

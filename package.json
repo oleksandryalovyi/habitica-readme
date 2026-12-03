@@ -2,11 +2,11 @@
   "name": "habitica-readme",
   "version": "1.0.0",
   "description": "",
-  "main": "index.js",
+  "main": "src/index.js",
   "scripts": {
-    "build": "ncc build index.js --out dist",
-    "dev": "ncc build index.js --out dist --watch",
-    "test": "echo \"Error: no test specified\" && exit 1"
+    "build": "ncc build src/index.js --out dist",
+    "dev": "ncc build src/index.js --out dist --watch",
+    "test": "node --test test/*.test.js"
   },
   "repository": {
     "type": "git",
@@ -23,7 +23,8 @@
   "dependencies": {
     "@actions/core": "^3.0.0",
     "@actions/exec": "^3.0.0",
-    "humanize-plus": "^1.8.2"
+    "humanize-plus": "^1.8.2",
+    "pngjs": "^7.0.0"
   },
   "devDependencies": {
     "@vercel/ncc": "^0.38.1"
