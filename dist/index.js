@@ -34532,14 +34532,18 @@ async function commitAndPush({ files, message, name, email, token }) {
 function readInputs() {
   const avatarSize = Number(getInput("AVATAR_SIZE") || 140);
   if (!Number.isFinite(avatarSize) || avatarSize <= 0) {
-    throw new Error(`AVATAR_SIZE must be a positive number, got "${getInput("AVATAR_SIZE")}"`);
+    throw new Error(
+      `AVATAR_SIZE must be a positive number, got "${getInput("AVATAR_SIZE")}"`,
+    );
   }
   return {
     userId: getInput("HABITICA_USER_ID", { required: true }),
     token: getInput("HABITICA_TOKEN", { required: true }),
     githubToken: getInput("GITHUB_TOKEN") || process.env.GITHUB_TOKEN,
     readmePath: getInput("README_PATH") || "./README.md",
-    commitMessage: getInput("COMMIT_MESSAGE") || "chore: update habitica stats in README",
+    commitMessage:
+      getInput("COMMIT_MESSAGE") ||
+      "chore: update habitica stats in README",
     committerName: getInput("COMMITTER_NAME") || "github-actions[bot]",
     committerEmail:
       getInput("COMMITTER_EMAIL") ||
@@ -34569,7 +34573,13 @@ async function main() {
   if (cfg.showStats) {
     const dailies = await habitica.getDailies();
     const todos = await habitica.getCompletedTodos();
+
     stats = calculateStats(dailies, todos, user.preferences);
+    info(
+      `Habitica dailies: ${dailies.length}, completed todos: ${todos.length}`,
+    );
+    info(`Habitica stats: ${JSON.stringify(stats)}`);
+
     if (stats.todosTruncated) {
       warning(
         "Habitica returns only the 30 most recent completed to-dos, so the 30-day count may be too low.",
