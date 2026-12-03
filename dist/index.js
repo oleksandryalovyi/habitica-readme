@@ -34010,9 +34010,15 @@ async function commitAndPush({ files, message, name, email, token }) {
 
   await exec_exec("git", ["add", ...files]);
   await exec_exec("git", ["commit", "-m", message]);
+  // actions/checkout already stores its own Authorization header under this
+  // key, and sending two makes GitHub answer 400. An empty value resets the
+  // list, so ours is the only one sent.
+  const header = "http.https://github.com/.extraheader";
   await exec_exec("git", [
     "-c",
-    `http.https://github.com/.extraheader=AUTHORIZATION: basic ${basic}`,
+    `${header}=`,
+    "-c",
+    `${header}=AUTHORIZATION: basic ${basic}`,
     "push",
   ]);
 }
