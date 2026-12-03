@@ -39,7 +39,5 @@ export function createClient({ userId, token }) {
   return {
     getUser: () => get("/user"),
     getDailies: () => get("/tasks/user?type=dailys"),
-    // Habitica returns only the 30 most recently completed to-dos.
-    getCompletedTodos: () => get("/tasks/user?type=completedTodos"),
   };
 }

@@ -1,7 +1,7 @@
 # habitica-readme
 
-A GitHub Action that puts your [Habitica](https://habitica.com) avatar and
-completed-task stats into your GitHub profile README.
+A GitHub Action that puts your [Habitica](https://habitica.com) avatar and a few
+stats into your GitHub profile README.
 
 ## Usage
 
@@ -54,7 +54,7 @@ README and only changes when your avatar does.
 | `HABITICA_TOKEN` | required | Habitica API token |
 | `GITHUB_TOKEN` | `github.token` | Token used to push |
 | `README_PATH` | `./README.md` | File to update |
-| `SHOW_STATS` | `true` | Render completed-task counts |
+| `STATS` | `today,streak,perfect,level` | Stats to show, in this order (see below). Empty for none |
 | `SHOW_AVATAR` | `true` | Render your avatar |
 | `AVATAR_SIZE` | `140` | Avatar width in px |
 | `AVATAR_PATH` | `./habitica-avatar.svg` | Where the generated avatar SVG is saved and committed |
@@ -64,13 +64,30 @@ README and only changes when your avatar does.
 | `COMMITTER_NAME` | workflow actor | Commit author name |
 | `COMMITTER_EMAIL` | actor noreply email | Commit author email |
 
+## Stats
+
+Pick and order them with `STATS`, for example `STATS: "today,streak,level,days"`:
+
+| Name | Example | Source |
+| --- | --- | --- |
+| `today` | 🎯 Today: **7** of **9** dailies done | dailies due today |
+| `streak` | 🔥 Best daily streak: **42 days** | highest streak among your dailies |
+| `perfect` | 🏆 Perfect days: **31** | `achievements.perfect` |
+| `level` | ⚔️ Level **28** Warrior | level, plus class once you have picked one |
+| `days` | 📅 Playing for **812 days** | account creation date |
+| `checkins` | ✅ Check-ins: **190** | `loginIncentives` |
+| `pets` | 🐾 Pets collected: **54** | `items.pets` |
+| `mounts` | 🐴 Mounts collected: **31** | `items.mounts` |
+
+Only numbers that Habitica itself maintains are used. Habitica keeps no full history of
+completed tasks (it returns just the 30 latest completed to-dos and compresses old Daily
+history), so "tasks completed this week/month" is not offered.
+
 ## Good to know
 
-- **API usage.** Each run makes 3 requests (`/user`, dailies, completed to-dos), 2 s apart, far below
-  Habitica's limit of 30 requests per minute. Don't schedule it more often than every few hours.
-- **Stats.** Habitica returns only the 30 most recently completed to-dos, so the 7- and 30-day counts
-  can be too low for very busy accounts (the action logs a warning when that may be the case).
-  "Today" follows your Habitica timezone.
+- **API usage.** Each run makes 2 requests (`/user` and, for `today`/`streak`, your dailies), 2 s
+  apart, far below Habitica's limit of 30 requests per minute. Don't schedule it more often
+  than every few hours.
 - **Privacy.** Your API token is only used during the run and is never stored; keep it in a secret.
 - **Art.** Avatar sprites come from Habitica's public asset storage and are licensed
   [CC BY-NC-SA 3.0](https://github.com/HabitRPG/habitica/blob/develop/LICENSE) by HabitRPG, Inc.

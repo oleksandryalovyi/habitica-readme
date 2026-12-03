@@ -1,28 +1,19 @@
 import path from "path";
-import Humanize from "humanize-plus";
 
 const OPEN = "<!-- HABITICA:START -->";
 const CLOSE = "<!-- HABITICA:END -->";
 
-export function renderContent({ stats, avatarSrc, avatarSize }) {
+/** `statLines` are already rendered; `avatarSrc` is null when there is no avatar. */
+export function renderContent({ statLines = [], avatarSrc, avatarSize }) {
   const parts = [];
-
   if (avatarSrc) {
     parts.push(
       `<img src="${avatarSrc}" width="${avatarSize}" alt="My Habitica avatar" />`,
     );
   }
-
-  if (stats) {
-    parts.push(
-      [
-        `🎯  Completed **${stats.today}** tasks today`,
-        `📅  Completed **${stats.week}** tasks in the last 7 days`,
-        `⭐  Completed **${Humanize.intComma(stats.month)}** tasks in the last 30 days`,
-      ].join("  \n"),
-    );
+  if (statLines.length > 0) {
+    parts.push(statLines.join("  \n"));
   }
-
   return parts.join("\n\n");
 }
 

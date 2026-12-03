@@ -17,10 +17,10 @@ inputs:
     description: "Path to the README to update"
     required: false
     default: "./README.md"
-  SHOW_STATS:
-    description: "Render completed-task stats"
+  STATS:
+    description: "Comma-separated stats to show, in order: today, streak, perfect, level, days, checkins, pets, mounts. Empty for none."
     required: false
-    default: "true"
+    default: "today,streak,perfect,level"
   SHOW_AVATAR:
     description: "Render your Habitica avatar (built from sprites, saved as an SVG in the repo)"
     required: false

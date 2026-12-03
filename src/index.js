@@ -3,7 +3,7 @@ import { exec } from "@actions/exec";
 import fs from "fs";
 import { renderAvatarSvg } from "./avatar.js";
 import { createClient } from "./habitica.js";
-import { calculateStats } from "./stats.js";
+import { needsDailies, parseStatNames, renderStats } from "./stats.js";
 import { buildReadme, relativeSrc, renderContent } from "./readme.js";
 import { commitAndPush, hasChanges } from "./git.js";
 
@@ -26,7 +26,7 @@ function readInputs() {
     committerEmail:
       core.getInput("COMMITTER_EMAIL") ||
       "41898282+github-actions[bot]@users.noreply.github.com",
-    showStats: core.getBooleanInput("SHOW_STATS"),
+    stats: parseStatNames(core.getInput("STATS")),
     showAvatar: core.getBooleanInput("SHOW_AVATAR"),
     avatarSize,
     avatarPath: core.getInput("AVATAR_PATH") || "./habitica-avatar.svg",
@@ -37,8 +37,8 @@ function readInputs() {
 
 async function main() {
   const cfg = readInputs();
-  if (!cfg.showStats && !cfg.showAvatar) {
-    core.info("Both SHOW_STATS and SHOW_AVATAR are false, nothing to do");
+  if (cfg.stats.length === 0 && !cfg.showAvatar) {
+    core.info("STATS is empty and SHOW_AVATAR is false, nothing to do");
     return;
   }
 
@@ -47,24 +47,9 @@ async function main() {
   const habitica = createClient({ userId: cfg.userId, token: cfg.token });
   const user = await habitica.getUser();
 
-  let stats = null;
-  if (cfg.showStats) {
-    const dailies = await habitica.getDailies();
-    const todos = await habitica.getCompletedTodos();
-
-    stats = calculateStats(dailies, todos, user.preferences);
-    core.info(
-      `Habitica dailies: ${dailies.length}, completed todos: ${todos.length}`,
-    );
-    core.info(`Habitica stats: ${JSON.stringify(stats)}`);
-
-    if (stats.todosTruncated) {
-      core.warning(
-        "Habitica returns only the 30 most recent completed to-dos, so the 30-day count may be too low.",
-      );
-    }
-    core.info(JSON.stringify(stats));
-  }
+  const dailies = needsDailies(cfg.stats) ? await habitica.getDailies() : [];
+  const statLines = renderStats(cfg.stats, { user, dailies });
+  core.info(statLines.join("\n"));
 
   let avatarSaved = false;
   if (cfg.showAvatar) {
@@ -82,7 +67,7 @@ async function main() {
 
   const prev = fs.readFileSync(cfg.readmePath, "utf8");
   const content = renderContent({
-    stats,
+    statLines,
     avatarSrc: avatarSaved ? relativeSrc(cfg.readmePath, cfg.avatarPath) : null,
     avatarSize: cfg.avatarSize,
   });

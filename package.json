@@ -23,7 +23,6 @@
   "dependencies": {
     "@actions/core": "^3.0.0",
     "@actions/exec": "^3.0.0",
-    "humanize-plus": "^1.8.2",
     "pngjs": "^7.0.0"
   },
   "devDependencies": {
